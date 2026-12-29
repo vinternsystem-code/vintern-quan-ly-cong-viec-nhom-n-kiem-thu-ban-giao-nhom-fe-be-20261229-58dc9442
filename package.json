@@ -6,6 +6,8 @@
   "scripts": {
     "dev:api": "npm run dev --workspace apps/api",
     "dev:web": "npm run dev --workspace apps/web",
-    "test:smoke": "node --test integration/smoke.mjs"
+    "test:smoke": "node --test integration/smoke.mjs",
+    "build": "npm run build --workspace apps/api",
+    "test": "npm test --workspace apps/api"
   }
 }

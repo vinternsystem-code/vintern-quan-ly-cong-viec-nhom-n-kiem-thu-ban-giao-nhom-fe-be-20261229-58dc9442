@@ -43,9 +43,8 @@ function taskRoutes(store) {
       if ((status && !statuses.includes(status)) || (priority && !priorities.includes(priority))) {
         throw new TaskError(400, 'INVALID_FILTER', 'Chọn bộ lọc hợp lệ.');
       }
-      const tasks = (await store.all()).filter(item => (!status || item.status === status) && (!priority || item.priority === priority));
-      const offset = (page - 1) * pageSize;
-      return [200, { items: tasks.slice(offset, offset + pageSize), page, pageSize, total: tasks.length }];
+      const listing = await store.list({ page, pageSize, status, priority });
+      return [200, { ...listing, page, pageSize }];
     }
     if (pathname === '/api/tasks' && method === 'POST') {
       return [201, await store.create(fields({ ...body, status: 'todo' }))];
@@ -58,6 +57,9 @@ function taskRoutes(store) {
       if (method === 'GET') return [200, match[2] ? await store.history(id) : current];
       if (method === 'PATCH' && !match[2]) {
         if (body.version !== current.version) throw new TaskError(409, 'VERSION_CONFLICT', 'Công việc vừa được cập nhật. Hãy tải lại trước khi lưu.');
+        if (current.status === 'done' && body.status === 'todo') {
+          throw new TaskError(400, 'INVALID_TRANSITION', 'Chuyển qua trạng thái đang làm trước khi mở lại công việc.', 'status');
+        }
         const changed = await store.update(id, current, fields({ ...current, ...body }));
         if (!changed) throw new TaskError(409, 'VERSION_CONFLICT', 'Công việc vừa được cập nhật.');
         return [200, changed];

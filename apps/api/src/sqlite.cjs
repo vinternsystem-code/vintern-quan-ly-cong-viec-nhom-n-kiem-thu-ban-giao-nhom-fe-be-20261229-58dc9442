@@ -4,15 +4,22 @@ function sqliteTasks(filename) {
   const db = new DatabaseSync(filename);
   db.exec(`CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
-    priority TEXT NOT NULL, status TEXT NOT NULL, dueDate TEXT, version INTEGER NOT NULL DEFAULT 1
+    priority TEXT NOT NULL, status TEXT NOT NULL, dueDate TEXT, version INTEGER NOT NULL DEFAULT 1,
+    createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   ); CREATE TABLE IF NOT EXISTS task_events (
-    id INTEGER PRIMARY KEY, taskId INTEGER NOT NULL REFERENCES tasks(id), fromStatus TEXT, toStatus TEXT NOT NULL
+    id INTEGER PRIMARY KEY, taskId INTEGER NOT NULL REFERENCES tasks(id), fromStatus TEXT NOT NULL, toStatus TEXT NOT NULL,
+    createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );`);
-  const all = db.prepare('SELECT * FROM tasks ORDER BY id DESC');
   const one = db.prepare('SELECT * FROM tasks WHERE id=?');
+  const where = 'WHERE (? IS NULL OR status=?) AND (? IS NULL OR priority=?)';
+  const count = db.prepare(`SELECT COUNT(*) total FROM tasks ${where}`);
+  const page = db.prepare(`SELECT * FROM tasks ${where} ORDER BY id DESC LIMIT ? OFFSET ?`);
   const values = task => [task.title, task.description, task.priority, task.status, task.dueDate];
   return {
-    all: () => all.all(), get: id => one.get(id),
+    list(query) {
+      const filter = [query.status, query.status, query.priority, query.priority];
+      return { items: page.all(...filter, query.pageSize, (query.page - 1) * query.pageSize), total: count.get(...filter).total };
+    }, get: id => one.get(id),
     history: id => db.prepare('SELECT fromStatus,toStatus FROM task_events WHERE taskId=? ORDER BY id').all(id),
     create(task) {
       const result = db.prepare('INSERT INTO tasks(title,description,priority,status,dueDate) VALUES (?,?,?,?,?)').run(...values(task));

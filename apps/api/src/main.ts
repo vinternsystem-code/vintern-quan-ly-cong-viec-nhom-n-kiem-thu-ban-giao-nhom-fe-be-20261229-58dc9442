@@ -26,9 +26,7 @@ class TasksController {
 class AppModule {}
 
 async function main() {
-  const storage = process.env.TASK_DB_PASSWORD
-    ? await require('./sqlserver.cjs').sqlServerTasks()
-    : require('./sqlite.cjs').sqliteTasks(process.env.TASK_SQLITE || 'tasks.sqlite');
+  const storage = await require('./sqlserver.cjs').sqlServerTasks();
   route = taskRoutes(storage);
   const app = await NestFactory.create(AppModule);
   await app.listen(Number(process.env.PORT || 3000), '127.0.0.1');

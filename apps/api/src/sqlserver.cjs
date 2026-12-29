@@ -1,19 +1,34 @@
 const sql = require('mssql');
 
-async function sqlServerTasks() {
-  const pool = await sql.connect({
+function sqlOptions() {
+  return {
     server: process.env.TASK_DB_HOST || '127.0.0.1', port: Number(process.env.TASK_DB_PORT || 1435),
-    database: process.env.TASK_DB_NAME, user: process.env.TASK_DB_USER, password: process.env.TASK_DB_PASSWORD,
+    database: process.env.TASK_DB_NAME,
+    authentication: { type: 'default', options: {
+      userName: process.env.TASK_DB_USER,
+      get password() { return process.env.TASK_DB_PASSWORD; },
+    } },
     options: { encrypt: false, trustServerCertificate: true },
-  });
-  const columns = 'id,title,description,priority,status,CONVERT(varchar(10),dueDate,23) dueDate,version';
+  };
+}
+
+async function sqlServerTasks() {
+  const pool = await sql.connect(sqlOptions());
+  const columns = 'id,title,description,priority,status,CONVERT(varchar(10),dueDate,23) dueDate,version,createdAt';
   const fields = (req, task) => req.input('title', sql.NVarChar(200), task.title).input('description', sql.NVarChar(2000), task.description)
     .input('priority', sql.VarChar(10), task.priority).input('status', sql.VarChar(10), task.status).input('dueDate', sql.VarChar(10), task.dueDate);
   async function get(id) {
     return (await pool.request().input('id', sql.Int, id).query(`SELECT ${columns} FROM tasks WHERE id=@id`)).recordset[0];
   }
   return {
-    async all() { return (await pool.request().query(`SELECT ${columns} FROM tasks ORDER BY id DESC`)).recordset; },
+    async list(query) {
+      const req = pool.request().input('filterStatus', sql.VarChar(10), query.status).input('filterPriority', sql.VarChar(10), query.priority)
+        .input('take', sql.Int, query.pageSize).input('skip', sql.Int, (query.page - 1) * query.pageSize);
+      const where = 'WHERE (@filterStatus IS NULL OR status=@filterStatus) AND (@filterPriority IS NULL OR priority=@filterPriority)';
+      const result = await req.query(`SELECT COUNT(*) total FROM tasks ${where}; SELECT ${columns} FROM tasks ${where}
+        ORDER BY id DESC OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY;`);
+      return { total: result.recordsets[0][0].total, items: result.recordsets[1] };
+    },
     get,
     async history(id) { return (await pool.request().input('id', sql.Int, id).query('SELECT fromStatus,toStatus FROM task_events WHERE taskId=@id ORDER BY id')).recordset; },
     async create(task) {
@@ -39,4 +54,4 @@ async function sqlServerTasks() {
   };
 }
 
-module.exports = { sqlServerTasks };
+module.exports = { sqlOptions, sqlServerTasks };

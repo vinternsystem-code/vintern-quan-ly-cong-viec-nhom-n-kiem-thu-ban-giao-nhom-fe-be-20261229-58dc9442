@@ -2,7 +2,10 @@
   "name": "task-team-api",
   "private": true,
   "scripts": {
-    "dev": "ts-node src/main.ts"
+    "dev": "ts-node src/main.ts",
+    "build": "tsc --noEmit",
+    "test": "node --test test/*.test.cjs",
+    "migrate": "node scripts/migrate.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

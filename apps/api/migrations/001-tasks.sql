@@ -5,7 +5,8 @@ CREATE TABLE tasks (
   priority varchar(10) NOT NULL CHECK (priority IN ('low','medium','high')),
   status varchar(10) NOT NULL CHECK (status IN ('todo','doing','done')),
   dueDate date NULL,
-  version int NOT NULL DEFAULT 1
+  version int NOT NULL DEFAULT 1,
+  createdAt datetime2 NOT NULL DEFAULT SYSUTCDATETIME()
 );
 CREATE TABLE task_events (
   id int IDENTITY PRIMARY KEY,
