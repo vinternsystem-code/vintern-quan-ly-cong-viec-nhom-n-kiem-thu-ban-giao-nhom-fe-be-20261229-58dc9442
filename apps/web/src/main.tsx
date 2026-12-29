@@ -1,4 +1,4 @@
-import React, { useEffect, useState, type FormEvent } from 'react';
+import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -8,12 +8,18 @@ type Priority = 'low' | 'medium' | 'high';
 type Task = { id: number; title: string; description: string; priority: Priority; status: Status; dueDate: string | null; version: number };
 type Draft = { title: string; description: string; priority: Priority; dueDate: string };
 const blank: Draft = { title: '', description: '', priority: 'medium', dueDate: '' };
+const taskFields: ReadonlyArray<keyof Draft> = ['title', 'description', 'priority', 'dueDate'];
+
+class RequestError extends Error {
+  constructor(message: string, readonly status: number, readonly field?: keyof Draft) { super(message); }
+}
 
 async function service(route: string, method?: string, body?: unknown, signal?: AbortSignal) {
   const result = await fetch(`/api/tasks${route}`, { method, signal,
     ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
   const response = await result.json();
-  if (!result.ok) throw new Error(response.message || 'Không xử lý được công việc.');
+  if (!result.ok) throw new RequestError(response.message || 'Không xử lý được công việc.', result.status,
+    taskFields.includes(response.field) ? response.field : undefined);
   return response;
 }
 
@@ -30,6 +36,9 @@ function App() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [errorField, setErrorField] = useState<keyof Draft | null>(null);
+  const [stale, setStale] = useState(false);
+  const fields = useRef<HTMLFormElement>(null);
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
@@ -47,16 +56,35 @@ function App() {
     return () => request.abort();
   }, [status, priority, page, queryVersion]);
 
+  useEffect(() => {
+    const match = /^\/tasks\/(\d+)$/.exec(window.location.pathname);
+    if (!match) return;
+    const request = new AbortController();
+    service(`/${match[1]}`, undefined, undefined, request.signal).then((task: Task) => {
+      setEditing(task);
+      setDraft({ title: task.title, description: task.description, priority: task.priority, dueDate: task.dueDate ?? '' });
+    }).catch(() => { if (!request.signal.aborted) setSaveError('Không mở được công việc này.'); });
+    return () => request.abort();
+  }, []);
+
   function refresh() { setLoading(true); reload(number => number + 1); }
   async function save(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
-    setSaving(true); setSaveError(''); setNotice('');
+    setSaving(true); setSaveError(''); setErrorField(null); setStale(false); setNotice('');
     try {
       await service(editing ? `/${editing.id}` : '', editing ? 'PATCH' : 'POST', { ...draft, ...(editing && { version: editing.version }) });
       setEditing(null); setDraft(blank); setNotice(editing ? 'Đã cập nhật công việc.' : 'Đã thêm công việc.');
+      if (window.location.pathname.startsWith('/tasks/')) window.history.replaceState(null, '', '/tasks');
       setPage(1); refresh();
-    } catch (error) { setSaveError((error as Error).message); }
+    } catch (error) {
+      setSaveError(error instanceof RequestError ? error.message : 'Không gửi được yêu cầu. Kiểm tra kết nối và thử lại.');
+      if (error instanceof RequestError) {
+        setErrorField(error.field ?? null);
+        if (error.field) fields.current?.querySelector<HTMLElement>(`[name="${error.field}"]`)?.focus();
+        setStale(error.status === 409);
+      }
+    }
     finally { setSaving(false); }
   }
   async function changeStatus(task: Task, next: Status) {
@@ -67,20 +95,30 @@ function App() {
     } catch (error) { setSaveError((error as Error).message); refresh(); }
   }
 
+  const invalid = (field: keyof Draft) => ({ 'aria-invalid': errorField === field || undefined,
+    'aria-describedby': errorField === field ? 'task-error' : undefined, name: field });
+  const errorAt = (field: keyof Draft) => errorField === field && <p data-testid="task-error" id="task-error" role="alert">{saveError}</p>;
+
   return <main>
     <h1>Quản lý công việc nhóm nhỏ</h1>
-    <form onSubmit={save} noValidate>
+    <nav aria-label="Công việc"><a href="/tasks">Danh sách</a> · <a href="/tasks/new">Thêm công việc</a></nav>
+    <form ref={fields} onSubmit={save} noValidate>
       <h2>{editing ? 'Sửa công việc' : 'Thêm công việc'}</h2>
-      <label>Tiêu đề<input data-testid="task-title" aria-describedby={saveError ? 'task-error' : undefined}
+      <label>Tiêu đề<input data-testid="task-title" {...invalid('title')}
         value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} maxLength={200} /></label>
-      <label>Mô tả<textarea value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} maxLength={2000} /></label>
-      <label>Mức ưu tiên<select data-testid="task-priority" value={draft.priority} onChange={event => setDraft({ ...draft, priority: event.target.value as Priority })}>
+      {errorAt('title')}
+      <label>Mô tả<textarea {...invalid('description')} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} maxLength={2000} /></label>
+      {errorAt('description')}
+      <label>Mức ưu tiên<select {...invalid('priority')} data-testid="task-priority" value={draft.priority} onChange={event => setDraft({ ...draft, priority: event.target.value as Priority })}>
         <option value="low">Thấp</option><option value="medium">Trung bình</option><option value="high">Cao</option>
       </select></label>
-      <label>Hạn hoàn thành<input data-testid="task-deadline" type="date" value={draft.dueDate} onChange={event => setDraft({ ...draft, dueDate: event.target.value })} /></label>
-      <button data-testid="task-save" disabled={saving}>{editing ? 'Lưu thay đổi' : 'Tạo công việc'}</button>
-      {editing && <button type="button" onClick={() => { setEditing(null); setDraft(blank); setSaveError(''); }}>Hủy sửa</button>}
-      {saveError && <p data-testid="task-error" id="task-error" role="alert">{saveError}</p>}
+      {errorAt('priority')}
+      <label>Hạn hoàn thành<input {...invalid('dueDate')} data-testid="task-deadline" type="date" value={draft.dueDate} onChange={event => setDraft({ ...draft, dueDate: event.target.value })} /></label>
+      {errorAt('dueDate')}
+      <button type="submit" data-testid="task-save" disabled={saving || stale}>{editing ? 'Lưu thay đổi' : 'Tạo công việc'}</button>
+      {editing && <button type="button" onClick={() => { setEditing(null); setDraft(blank); setSaveError(''); setErrorField(null); setStale(false); window.history.replaceState(null, '', '/tasks'); }}>Hủy sửa</button>}
+      {saveError && !errorField && <p data-testid="task-error" id="task-error" role="alert">{saveError}</p>}
+      {stale && editing && <button type="button" onClick={() => { window.location.assign(`/tasks/${editing.id}`); }}>Mở bản cập nhật</button>}
       {notice && <p role="status">{notice}</p>}
     </form>
     <section aria-label="Danh sách công việc">
@@ -101,8 +139,8 @@ function App() {
           <span>{labels[task.status]} · Ưu tiên {labels[task.priority]}{task.dueDate && ` · Hạn ${task.dueDate}`}</span>
           {task.description && <p>{task.description}</p>}
           <div className="buttons">
-            <button onClick={() => { setEditing(task); setDraft({ title: task.title, description: task.description, priority: task.priority, dueDate: task.dueDate ?? '' }); setSaveError(''); }}>Sửa</button>
-            {task.status !== 'done' && <button onClick={() => void changeStatus(task, 'done')}>Hoàn thành</button>}
+            <a href={`/tasks/${task.id}`}>Sửa</a>
+            {task.status !== 'done' && <button type="button" onClick={() => void changeStatus(task, 'done')}>Hoàn thành</button>}
           </div>
         </li>)}</ul>
         {total > 10 && <div className="buttons"><button disabled={page === 1} onClick={() => { setPage(page - 1); setLoading(true); }}>Trang trước</button>
