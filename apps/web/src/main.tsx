@@ -94,6 +94,18 @@ function App() {
       setNotice('Đã đổi trạng thái.'); refresh();
     } catch (error) { setSaveError((error as Error).message); refresh(); }
   }
+  async function refreshVersion() {
+    if (!editing || saving) return;
+    setSaving(true);
+    try {
+      const current: Task = await service(`/${editing.id}`);
+      setEditing(current);
+      setStale(false);
+      setSaveError('');
+      setNotice(`Đã tải phiên bản ${current.version}. Kiểm tra nội dung đang nhập trước khi lưu lại.`);
+    } catch { setSaveError('Chưa tải được phiên bản mới. Nội dung đang nhập vẫn được giữ.'); }
+    finally { setSaving(false); }
+  }
 
   const invalid = (field: keyof Draft) => ({ 'aria-invalid': errorField === field || undefined,
     'aria-describedby': errorField === field ? 'task-error' : undefined, name: field });
@@ -118,7 +130,7 @@ function App() {
       <button type="submit" data-testid="task-save" disabled={saving || stale}>{editing ? 'Lưu thay đổi' : 'Tạo công việc'}</button>
       {editing && <button type="button" onClick={() => { setEditing(null); setDraft(blank); setSaveError(''); setErrorField(null); setStale(false); window.history.replaceState(null, '', '/tasks'); }}>Hủy sửa</button>}
       {saveError && !errorField && <p data-testid="task-error" id="task-error" role="alert">{saveError}</p>}
-      {stale && editing && <button type="button" onClick={() => { window.location.assign(`/tasks/${editing.id}`); }}>Mở bản cập nhật</button>}
+      {stale && editing && <button type="button" disabled={saving} onClick={() => void refreshVersion()}>Tải phiên bản mới để thử lại</button>}
       {notice && <p role="status">{notice}</p>}
     </form>
     <section aria-label="Danh sách công việc">
