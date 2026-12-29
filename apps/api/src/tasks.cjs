@@ -58,10 +58,12 @@ function taskRoutes(store) {
       if (method === 'GET') return [200, match[2] ? await store.history(id) : current];
       if (method === 'PATCH' && !match[2]) {
         if (body.version !== current.version) throw new TaskError(409, 'VERSION_CONFLICT', 'Công việc vừa được cập nhật. Hãy tải lại trước khi lưu.');
-        if (current.status === 'done' && body.status === 'todo') {
-          throw new TaskError(400, 'INVALID_TRANSITION', 'Chuyển qua trạng thái đang làm trước khi mở lại công việc.', 'status');
+        const updated = fields({ ...current, ...body });
+        const next = { todo: 'doing', doing: 'done', done: null };
+        if (updated.status !== current.status && updated.status !== next[current.status]) {
+          throw new TaskError(400, 'INVALID_TRANSITION', 'Công việc phải chuyển lần lượt từ Cần làm sang Đang làm rồi Hoàn thành.', 'status');
         }
-        const changed = await store.update(id, current, fields({ ...current, ...body }));
+        const changed = await store.update(id, current, updated);
         if (!changed) throw new TaskError(409, 'VERSION_CONFLICT', 'Công việc vừa được cập nhật.');
         return [200, changed];
       }

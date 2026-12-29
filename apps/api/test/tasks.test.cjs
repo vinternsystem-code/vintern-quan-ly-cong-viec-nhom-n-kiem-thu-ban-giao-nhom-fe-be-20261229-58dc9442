@@ -55,7 +55,7 @@ test('allows a valid transition and rejects a concurrent stale update', async ()
   const endpoint = `/api/tasks/${created.id}`;
   const responses = await Promise.allSettled([
     run('PATCH', endpoint, { version: 1, status: 'doing' }),
-    run('PATCH', endpoint, { version: 1, status: 'done' }),
+    run('PATCH', endpoint, { version: 1, status: 'doing', description: 'Second competing update' }),
   ]);
   assert.equal(responses.filter(result => result.status === 'fulfilled').length, 1);
   const rejected = responses.find(result => result.status === 'rejected');
@@ -72,11 +72,25 @@ test('uses both filters and rejects invalid pagination or status', async () => {
   const run = call();
   const [, first] = await run('POST', '/api/tasks', { title: 'Hoàn thành', priority: 'high' });
   await run('POST', '/api/tasks', { title: 'Khác', priority: 'high' });
-  await run('PATCH', `/api/tasks/${first.id}`, { version: 1, status: 'done' });
+  await run('PATCH', `/api/tasks/${first.id}`, { version: 1, status: 'doing' });
+  await run('PATCH', `/api/tasks/${first.id}`, { version: 2, status: 'done' });
   const [, found] = await run('GET', '/api/tasks?status=done&priority=high&page=1&pageSize=1');
   assert.equal(found.total, 1);
   assert.deepEqual(found.items.map(item => item.title), ['Hoàn thành']);
   await assert.rejects(run('GET', '/api/tasks?page=0'), { status: 400, code: 'INVALID_PAGE' });
   await assert.rejects(run('GET', '/api/tasks?pageSize=51'), { status: 400, code: 'INVALID_PAGE' });
   await assert.rejects(run('GET', '/api/tasks?status=other'), { status: 400, code: 'INVALID_FILTER' });
+});
+
+test('rejects skipped and reversed states and saves a status event only when it changes', async () => {
+  const run = call();
+  const [, first] = await run('POST', '/api/tasks', { title: 'Các bước công việc' });
+  const endpoint = `/api/tasks/${first.id}`;
+  await assert.rejects(run('PATCH', endpoint, { version: 1, status: 'done' }), { status: 400, code: 'INVALID_TRANSITION' });
+  await run('PATCH', endpoint, { version: 1, status: 'doing' });
+  await run('PATCH', endpoint, { version: 2, status: 'doing', title: 'Sửa tên' });
+  await run('PATCH', endpoint, { version: 3, status: 'done' });
+  await assert.rejects(run('PATCH', endpoint, { version: 4, status: 'doing' }), { status: 400, code: 'INVALID_TRANSITION' });
+  const [, events] = await run('GET', `${endpoint}/history`);
+  assert.deepEqual(events.map(event => [event.fromStatus, event.toStatus]), [['todo', 'doing'], ['doing', 'done']]);
 });
