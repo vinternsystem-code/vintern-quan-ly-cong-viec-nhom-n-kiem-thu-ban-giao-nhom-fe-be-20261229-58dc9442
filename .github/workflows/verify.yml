@@ -1,0 +1,53 @@
+name: Kiểm thử dự án nhóm
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: ${{ format('Ephemeral-Tasks-CI{0}!a', github.run_id) }}
+        ports: ['1433:1433']
+    env:
+      TASK_DB_HOST: 127.0.0.1
+      TASK_DB_PORT: '1433'
+      TASK_DB_NAME: VInternTaskCI
+      TASK_DB_USER: sa
+      TASK_DB_PASSWORD: ${{ format('Ephemeral-Tasks-CI{0}!a', github.run_id) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm test
+      - name: Apply migration on the new SQL Server
+        run: |
+          for attempt in $(seq 1 20); do
+            if docker exec "${{ job.services.sql.id }}" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$TASK_DB_PASSWORD" -C -b -Q 'CREATE DATABASE VInternTaskCI'; then break; fi
+            sleep 3
+          done
+          for attempt in $(seq 1 20); do
+            if npm run migrate --workspace apps/api; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Verify task persistence through NestJS and SQL Server
+        run: |
+          npm run dev:api > api.log 2>&1 &
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:3000/api/health; then break; fi
+            sleep 2
+          done
+          node --test integration/api-sql.test.mjs
