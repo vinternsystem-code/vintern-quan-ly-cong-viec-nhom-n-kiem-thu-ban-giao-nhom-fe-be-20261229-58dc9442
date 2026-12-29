@@ -1,0 +1,5 @@
+Verification on a real browser with the NestJS API and SQL Server
+Created a task, edited it using Enter at /tasks/:id, and checked persistence after page reload and API restart.
+Empty title returned a server validation message.
+Changed status from todo to doing and done, then verified both transaction events and the combined filters.
+Checked desktop and a 375 px viewport with no horizontal overflow.

@@ -1,0 +1,17 @@
+{
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace apps/api",
+    "dev:web": "npm run dev --workspace apps/web",
+    "test:smoke": "node --test integration/smoke.mjs",
+    "build": "npm run build --workspace apps/api",
+    "test": "npm test --workspace apps/api",
+    "test:web": "node --test integration/web.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

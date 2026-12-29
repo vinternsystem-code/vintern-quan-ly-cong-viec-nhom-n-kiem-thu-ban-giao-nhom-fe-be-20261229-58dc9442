@@ -1,0 +1,5 @@
+Backend verification
+npm run build -- exit 0
+npm test -- 6 passed, exit 0
+SQL Server migration -- created tasks and task_events in an empty schema on the real local SQL Server.
+Integration -- a real browser created and reloaded a task with the NestJS API and SQL Server; an empty title was rejected.
