@@ -6,9 +6,10 @@ const labels = { low: 'Thấp', medium: 'Trung bình', high: 'Cao', todo: 'Cần
 type Status = 'todo' | 'doing' | 'done';
 type Priority = 'low' | 'medium' | 'high';
 type Task = { id: number; title: string; description: string; priority: Priority; status: Status; dueDate: string | null; version: number };
-type Draft = { title: string; description: string; priority: Priority; dueDate: string };
-const blank: Draft = { title: '', description: '', priority: 'medium', dueDate: '' };
-const taskFields: ReadonlyArray<keyof Draft> = ['title', 'description', 'priority', 'dueDate'];
+type Draft = { title: string; description: string; priority: Priority; dueDate: string; status: Status };
+const blank: Draft = { title: '', description: '', priority: 'medium', dueDate: '', status: 'todo' };
+const taskFields: ReadonlyArray<keyof Draft> = ['title', 'description', 'priority', 'dueDate', 'status'];
+const nextStatus: Record<Status, Status | null> = { todo: 'doing', doing: 'done', done: null };
 
 class RequestError extends Error {
   constructor(message: string, readonly status: number, readonly field?: keyof Draft) { super(message); }
@@ -38,6 +39,7 @@ function App() {
   const [saveError, setSaveError] = useState('');
   const [errorField, setErrorField] = useState<keyof Draft | null>(null);
   const [stale, setStale] = useState(false);
+  const [mode, setMode] = useState(() => window.location.pathname === '/tasks/new' ? 'create' : 'all');
   const fields = useRef<HTMLFormElement>(null);
   const [notice, setNotice] = useState('');
 
@@ -62,7 +64,7 @@ function App() {
     const request = new AbortController();
     service(`/${match[1]}`, undefined, undefined, request.signal).then((task: Task) => {
       setEditing(task);
-      setDraft({ title: task.title, description: task.description, priority: task.priority, dueDate: task.dueDate ?? '' });
+      setDraft({ title: task.title, description: task.description, priority: task.priority, dueDate: task.dueDate ?? '', status: task.status });
     }).catch(() => { if (!request.signal.aborted) setSaveError('Không mở được công việc này.'); });
     return () => request.abort();
   }, []);
@@ -75,6 +77,7 @@ function App() {
     try {
       await service(editing ? `/${editing.id}` : '', editing ? 'PATCH' : 'POST', { ...draft, ...(editing && { version: editing.version }) });
       setEditing(null); setDraft(blank); setNotice(editing ? 'Đã cập nhật công việc.' : 'Đã thêm công việc.');
+      setMode('all');
       if (window.location.pathname.startsWith('/tasks/')) window.history.replaceState(null, '', '/tasks');
       setPage(1); refresh();
     } catch (error) {
@@ -127,13 +130,19 @@ function App() {
       {errorAt('priority')}
       <label>Hạn hoàn thành<input {...invalid('dueDate')} data-testid="task-deadline" type="date" value={draft.dueDate} onChange={event => setDraft({ ...draft, dueDate: event.target.value })} /></label>
       {errorAt('dueDate')}
+      <label>Trạng thái công việc<select {...invalid('status')} value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value as Status })}>
+        {Array.from(new Set([draft.status, editing?.status, editing ? nextStatus[editing.status] : 'todo'])).filter((value): value is Status => !!value)
+          .map(option => <option key={option} value={option}>{labels[option]}</option>)}
+      </select></label>
+      {errorAt('status')}
       <button type="submit" data-testid="task-save" disabled={saving || stale}>{editing ? 'Lưu thay đổi' : 'Tạo công việc'}</button>
       {editing && <button type="button" onClick={() => { setEditing(null); setDraft(blank); setSaveError(''); setErrorField(null); setStale(false); window.history.replaceState(null, '', '/tasks'); }}>Hủy sửa</button>}
       {saveError && !errorField && <p data-testid="task-error" id="task-error" role="alert">{saveError}</p>}
       {stale && editing && <button type="button" disabled={saving} onClick={() => void refreshVersion()}>Tải phiên bản mới để thử lại</button>}
       {notice && <p role="status">{notice}</p>}
     </form>
-    <section aria-label="Danh sách công việc">
+    {mode === 'create' && <a href="/tasks">Về danh sách công việc</a>}
+    {mode !== 'create' && <section aria-label="Danh sách công việc">
       <h2>Công việc</h2>
       <div className="filters">
         <label>Trạng thái<select data-testid="filter-status" value={status} onChange={event => { setStatus(event.target.value); setPage(1); setLoading(true); }}>
@@ -159,7 +168,7 @@ function App() {
         {total > 10 && <div className="buttons"><button disabled={page === 1} onClick={() => { setPage(page - 1); setLoading(true); }}>Trang trước</button>
           <span>Trang {page} / {Math.ceil(total / 10)}</span><button disabled={page * 10 >= total} onClick={() => { setPage(page + 1); setLoading(true); }}>Trang sau</button></div>}
       </>}
-    </section>
+    </section>}
   </main>;
 }
 
