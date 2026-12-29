@@ -140,7 +140,8 @@ function App() {
           {task.description && <p>{task.description}</p>}
           <div className="buttons">
             <a href={`/tasks/${task.id}`}>Sửa</a>
-            {task.status !== 'done' && <button type="button" onClick={() => void changeStatus(task, 'done')}>Hoàn thành</button>}
+            {task.status === 'todo' && <button type="button" onClick={() => void changeStatus(task, 'doing')}>Bắt đầu</button>}
+            {task.status === 'doing' && <button type="button" onClick={() => void changeStatus(task, 'done')}>Hoàn thành</button>}
           </div>
         </li>)}</ul>
         {total > 10 && <div className="buttons"><button disabled={page === 1} onClick={() => { setPage(page - 1); setLoading(true); }}>Trang trước</button>
