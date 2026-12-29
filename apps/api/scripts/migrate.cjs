@@ -9,7 +9,7 @@ async function main() {
   await transaction.begin();
   try {
     const script = await readFile(path.join(__dirname, '../migrations/001-tasks.sql'), 'utf8');
-    await transaction.request().batch(`IF OBJECT_ID('dbo.tasks', 'U') IS NULL BEGIN ${script} END`);
+    await transaction.request().batch(script);
     await transaction.request().batch(`IF COL_LENGTH('dbo.tasks','createdAt') IS NULL
       ALTER TABLE dbo.tasks ADD createdAt datetime2 NOT NULL DEFAULT SYSUTCDATETIME() WITH VALUES;`);
     await transaction.commit();
