@@ -151,7 +151,7 @@ function App() {
           <span>{labels[task.status]} · Ưu tiên {labels[task.priority]}{task.dueDate && ` · Hạn ${task.dueDate}`}</span>
           {task.description && <p>{task.description}</p>}
           <div className="buttons">
-            <a href={`/tasks/${task.id}`}>Sửa</a>
+            <a data-testid="task-edit" href={`/tasks/${task.id}`}>Sửa</a>
             {task.status === 'todo' && <button type="button" onClick={() => void changeStatus(task, 'doing')}>Bắt đầu</button>}
             {task.status === 'doing' && <button type="button" onClick={() => void changeStatus(task, 'done')}>Hoàn thành</button>}
           </div>
