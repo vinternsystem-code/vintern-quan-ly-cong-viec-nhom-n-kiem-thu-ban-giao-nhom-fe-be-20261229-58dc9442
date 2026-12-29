@@ -39,9 +39,13 @@ test('validates field limits when creating and updating tasks', async () => {
   await assert.rejects(run('POST', '/api/tasks', { title: 'x'.repeat(201) }), { status: 400, field: 'title' });
   await assert.rejects(run('POST', '/api/tasks', { title: 'Việc', description: 'x'.repeat(2001) }), { status: 400, field: 'description' });
   await assert.rejects(run('POST', '/api/tasks', { title: 'Việc', priority: 'unknown' }), { status: 400, field: 'priority' });
+  await assert.rejects(run('POST', '/api/tasks', { title: 'Việc', status: 'unknown' }), { status: 400, field: 'status' });
   const [, task] = await run('POST', '/api/tasks', { title: 'Việc', dueDate: '2028-02-29' });
   assert.equal(task.dueDate, '2028-02-29');
+  assert.equal((await run('POST', '/api/tasks', { title: 'x'.repeat(200), status: 'done' }))[1].status, 'todo');
   await assert.rejects(run('PATCH', `/api/tasks/${task.id}`, { version: 1, status: 'unknown' }), { status: 400, field: 'status' });
+  await assert.rejects(run('PATCH', `/api/tasks/${task.id}`, { version: 1, title: 'x'.repeat(201) }), { status: 400, field: 'title' });
+  await assert.rejects(run('PATCH', `/api/tasks/${task.id}`, { version: 1, dueDate: '2027-02-29' }), { status: 400, field: 'dueDate' });
   await assert.rejects(run('PATCH', '/api/tasks/999', { version: 1, status: 'done' }), { status: 404 });
 });
 
@@ -60,6 +64,8 @@ test('allows a valid transition and rejects a concurrent stale update', async ()
   assert.equal(current.version, 2);
   const [, history] = await run('GET', `${endpoint}/history`);
   assert.deepEqual(history.map(({ fromStatus, toStatus }) => ({ fromStatus, toStatus })), [{ fromStatus: 'todo', toStatus: current.status }]);
+  assert.ok(history[0].id && history[0].createdAt);
+  assert.equal(history[0].taskId, created.id);
 });
 
 test('uses both filters and rejects invalid pagination or status', async () => {

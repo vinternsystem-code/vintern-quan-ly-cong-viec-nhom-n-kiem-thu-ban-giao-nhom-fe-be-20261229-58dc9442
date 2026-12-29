@@ -30,7 +30,7 @@ async function sqlServerTasks() {
       return { total: result.recordsets[0][0].total, items: result.recordsets[1] };
     },
     get,
-    async history(id) { return (await pool.request().input('id', sql.Int, id).query('SELECT fromStatus,toStatus FROM task_events WHERE taskId=@id ORDER BY id')).recordset; },
+    async history(id) { return (await pool.request().input('id', sql.Int, id).query('SELECT id,taskId,fromStatus,toStatus,createdAt FROM task_events WHERE taskId=@id ORDER BY id')).recordset; },
     async create(task) {
       const result = await fields(pool.request(), task).query(`INSERT INTO tasks(title,description,priority,status,dueDate)
         OUTPUT inserted.id VALUES(@title,@description,@priority,@status,@dueDate)`);

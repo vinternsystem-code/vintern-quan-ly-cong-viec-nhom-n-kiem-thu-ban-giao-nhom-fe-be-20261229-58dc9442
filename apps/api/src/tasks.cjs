@@ -47,7 +47,8 @@ function taskRoutes(store) {
       return [200, { ...listing, page, pageSize }];
     }
     if (pathname === '/api/tasks' && method === 'POST') {
-      return [201, await store.create(fields({ ...body, status: 'todo' }))];
+      const validated = fields(body);
+      return [201, await store.create({ ...validated, status: 'todo' })];
     }
     const match = /^\/api\/tasks\/(\d+)(\/history)?$/.exec(pathname);
     if (match) {

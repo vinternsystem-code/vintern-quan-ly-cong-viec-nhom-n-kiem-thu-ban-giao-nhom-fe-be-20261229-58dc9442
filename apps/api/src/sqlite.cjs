@@ -2,12 +2,16 @@ const { DatabaseSync } = require('node:sqlite');
 
 function sqliteTasks(filename) {
   const db = new DatabaseSync(filename);
-  db.exec(`CREATE TABLE IF NOT EXISTS tasks (
-    id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
-    priority TEXT NOT NULL, status TEXT NOT NULL, dueDate TEXT, version INTEGER NOT NULL DEFAULT 1,
+  db.exec(`PRAGMA foreign_keys = ON;
+  CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY, title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 200), description TEXT NOT NULL,
+    priority TEXT NOT NULL CHECK (priority IN ('low','medium','high')),
+    status TEXT NOT NULL CHECK (status IN ('todo','doing','done')), dueDate TEXT, version INTEGER NOT NULL DEFAULT 1,
     createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   ); CREATE TABLE IF NOT EXISTS task_events (
-    id INTEGER PRIMARY KEY, taskId INTEGER NOT NULL REFERENCES tasks(id), fromStatus TEXT NOT NULL, toStatus TEXT NOT NULL,
+    id INTEGER PRIMARY KEY, taskId INTEGER NOT NULL REFERENCES tasks(id),
+    fromStatus TEXT NOT NULL CHECK (fromStatus IN ('todo','doing','done')),
+    toStatus TEXT NOT NULL CHECK (toStatus IN ('todo','doing','done')),
     createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );`);
   const one = db.prepare('SELECT * FROM tasks WHERE id=?');
@@ -20,7 +24,7 @@ function sqliteTasks(filename) {
       const filter = [query.status, query.status, query.priority, query.priority];
       return { items: page.all(...filter, query.pageSize, (query.page - 1) * query.pageSize), total: count.get(...filter).total };
     }, get: id => one.get(id),
-    history: id => db.prepare('SELECT fromStatus,toStatus FROM task_events WHERE taskId=? ORDER BY id').all(id),
+    history: id => db.prepare('SELECT id,taskId,fromStatus,toStatus,createdAt FROM task_events WHERE taskId=? ORDER BY id').all(id),
     create(task) {
       const result = db.prepare('INSERT INTO tasks(title,description,priority,status,dueDate) VALUES (?,?,?,?,?)').run(...values(task));
       return one.get(result.lastInsertRowid);
